@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landed Cost Comparator</title>
+<meta name="claude:search" content="A sourcing tool that compares the true landed cost of buying the same part from suppliers in different countries: price, freight, customs duty, anti-dumping duty, the EU carbon border charge (CBAM) and the cost of stock tied up by long lead times. Sliders test new tariffs, freight shocks and the CBAM phase-in. Similar to a total cost of ownership or landed cost calculator.">
+<meta property="og:title" content="Landed Cost Comparator">
+<meta property="og:description" content="Which supplier is really cheapest once freight, duties, anti-dumping, CBAM and lead time are counted? Test tariff and freight shocks.">
+<meta property="og:url" content="https://saijalsharma55.github.io/landed-cost-comparator/">
+<meta property="og:image" content="https://saijalsharma55.github.io/landed-cost-comparator/screenshot.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a buyer's working sheet: calm, exact, decision-first.
+   IDEA: a stacked cost bar per supplier, like a freight invoice broken into its lines.
+   PICTURE: four horizontal stacked bars, cheapest marked, redrawn live as sliders move.
+   COLOUR and TYPE: aluminium #e9eaec, black ink, orange #ff4f00 for the decision; Geist + Geist Mono.
+   LAYOUT: verdict and bars first, scenario sliders beside, then the editable supplier sheet and method. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6168,#9a9ea6);--rule:light-dark(#c9cbcf,#33363b);--acc:#ff4f00;--c1:light-dark(#2b2d31,#d8dade);--c2:light-dark(#7d838c,#8b919a);--c3:light-dark(#2f6f9f,#6aaee0);--c4:light-dark(#b3261e,#ff7a70);--c5:light-dark(#1d7a4a,#4cc38a);--c6:light-dark(#c9a227,#e2c35a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0;text-wrap:balance}
+h2{font-weight:500;font-size:24px;margin:0 0 6px}.sub{color:var(--mute);margin:6px 0 0;max-width:70ch}
+.num{font-family:"Geist Mono",monospace;font-variant-numeric:tabular-nums}
+button,select{font:500 15px Geist,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}.presets{display:flex;flex-wrap:wrap;gap:10px}</style>
+<header class="band"><div class="wrap top">
+  <div><h1>Landed cost comparator</h1>
+  <p class="sub">The cheapest price on a quote is rarely the cheapest part. Compare suppliers on what a part really costs at the plant gate: freight, duty, anti-dumping, the EU carbon charge and the stock that long lead times tie up.</p></div>
+  <div class="presets" id="presets"></div>
+</div></header>
+
+<style>
+.main{background:var(--panel);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px 48px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.verdict{font-size:clamp(22px,2.6vw,30px);line-height:1.2;font-weight:500;margin:0 0 6px;text-wrap:balance}
+.verdict b{color:var(--acc);font-weight:600}
+.bars{margin-top:22px}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.5em;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
+.bar .nm{font-weight:500;line-height:1.2}.bar .nm small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.track{display:flex;height:30px;border-radius:4px;overflow:hidden;background:var(--bg)}
+.track i{display:block;height:100%;transition:width .5s cubic-bezier(.2,.7,.2,1)}
+.tot{text-align:right;font:500 18px "Geist Mono",monospace;white-space:nowrap}
+.bar.best .tot{color:var(--acc)}.bar.best .nm::after{content:"cheapest";display:inline-block;margin-left:6px;font-size:12px;padding:1px 6px;border-radius:9px;background:var(--acc);color:#111;vertical-align:2px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--mute)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+@media(max-width:520px){.bar{grid-template-columns:1fr 5em}.bar .track{grid-column:1/-1;grid-row:2}}
+.sc h3{font-size:16px;font-weight:500;margin:0 0 2px}.sc p{margin:0 0 8px;color:var(--mute);font-size:14px}
+.ctl{padding:14px 0;border-top:1px solid var(--rule)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input[type=range]{flex:1;accent-color:var(--acc);min-height:32px}
+.val{font:500 16px "Geist Mono",monospace;min-width:4.5em;text-align:right}
+.brk{overflow-x:auto;margin-top:14px}#brk{min-width:560px;font-size:14px}#brk td,#brk th{padding:6px 5px}#brk tr.best td{color:var(--acc);font-weight:600}#brk td{font-family:"Geist Mono",monospace;white-space:nowrap}#brk td:first-child{font-family:Geist,sans-serif}
+.insight{margin-top:16px;padding:14px 16px;border-left:3px solid var(--acc);background:var(--bg);font-size:15px}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+<section class="band main"><div class="wrap grid">
+  <div>
+    <p class="verdict" id="verdict">–</p>
+    <p class="sub" id="unitline"></p>
+    <div class="bars" id="bars"></div>
+    <div class="legend" id="legend"></div>
+    <div class="brk"><table id="brk"></table></div>
+    <div class="insight" id="insight"></div>
+  </div>
+  <div class="sc">
+    <h2>What if…</h2>
+    <div class="ctl"><h3>A new tariff is announced</h3><p>Extra duty on one origin country, on top of today's rates.</p>
+      <div class="row"><select id="tCountry" aria-label="Country hit by the new tariff"></select><input type="range" id="tPct" min="0" max="60" step="1" value="0" aria-label="Extra tariff percent"><span class="val" id="tPctV">0%</span></div></div>
+    <div class="ctl"><h3>Freight costs spike</h3><p>Sea: Red Sea rerouting or port congestion. Road: diesel prices or driver shortages. Choose which transport modes the rise hits.</p>
+      <div class="row"><select id="fMode" aria-label="Transport modes hit by the freight rise"><option value="Sea">Sea only</option><option value="Road">Road only</option><option value="Air">Air only</option><option value="All">All modes</option></select><input type="range" id="fPct" min="0" max="200" step="5" value="0" aria-label="Sea freight increase percent"><span class="val" id="fPctV">+0%</span></div></div>
+    <div class="ctl"><h3>The carbon charge phases in</h3><p>CBAM applies to steel goods like bolts. The share importers pay rises from 2.5% in 2026 to 100% in 2034.</p>
+      <div class="row"><input type="range" id="cYear" min="2026" max="2034" step="1" value="2026" aria-label="CBAM year"><span class="val" id="cYearV">2026</span></div></div>
+    <div class="ctl"><h3>Money tied up in stock</h3><p>Yearly cost of holding inventory (capital, storage, risk). Longer lead times mean more stock in the pipeline.</p>
+      <div class="row"><input type="range" id="hPct" min="5" max="40" step="1" value="20" aria-label="Holding cost percent per year"><span class="val" id="hPctV">20%</span></div></div>
+    <button id="reset" style="margin-top:6px">Reset scenarios</button>
+  </div>
+</div></section>
+
+<style>
+.sheet{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;min-width:860px;font-size:15px}
+th{font-weight:500;text-align:right;color:var(--mute);font-size:13px;padding:8px 6px;border-bottom:1px solid var(--ink);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:6px;border-bottom:1px solid var(--rule);text-align:right}
+td input,td select{width:6.2em;font:16px "Geist Mono",monospace;min-height:38px;padding:0 6px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);text-align:right}
+td select{font-family:Geist,sans-serif;text-align:left;width:5.6em}
+td:first-child input,td.ct input{width:9em;text-align:left;font-family:Geist,sans-serif}td.ct input{width:7em}
+.del{min-height:38px;padding:0 10px;border-color:var(--rule);font-size:14px}.del:disabled{opacity:.35;cursor:default}
+.prod{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin-top:16px}.prod label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.prod input:not([type=checkbox]){font:16px Geist,sans-serif;min-height:40px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);width:14em}#pKg{width:7em}
+.prod .chk{flex-direction:row;align-items:center;gap:8px;min-height:40px;font-size:14px;color:var(--ink)}.chk input{width:20px;height:20px;accent-color:var(--acc)}
+</style>
+<section class="band"><div class="wrap">
+  <h2>Supplier sheet</h2>
+  <p class="sub" id="sheetSub">This is where your data goes: type your own quotes, add or remove suppliers, or pick "Your own part" to start fresh. The comparison updates as you type. Duty rates are illustrative starting points: always confirm the exact rate for your product code in TARIC.</p>
+  <div class="prod">
+    <label>Part<input id="pName"></label>
+    <label>Unit<input id="pUnit"></label>
+    <label>Weight, kg per unit<input id="pKg" inputmode="decimal"></label>
+    <label class="chk"><input type="checkbox" id="pCbam"> In CBAM scope (steel, aluminium, cement…)</label>
+  </div>
+  <div class="sheet"><table><thead><tr><th>Supplier</th><th>Country</th><th>Price €</th><th>Freight €</th><th>Mode</th><th>Duty %</th><th>Anti-dumping %</th><th>CO₂ t per t</th><th>Lead time days</th><th></th></tr></thead><tbody id="sheet"></tbody></table></div>
+  <button id="addRow" style="margin-top:12px">+ Add supplier</button>
+  <p class="note" id="sources"></p>
+</div></section>
+
+<style>.method{columns:2 320px;gap:48px}.method p{margin:0 0 12px;break-inside:avoid}.method b{font-weight:500}</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>How the landed cost is built</h2>
+  <div class="method sub" style="max-width:none">
+    <p><b>Customs value</b> = price + freight to the EU border. Duty, anti-dumping and any new tariff are charged as a percentage of it.</p>
+    <p><b>Anti-dumping duty</b> is an extra charge the EU sets when it finds goods sold below fair value. For steel fasteners from China it ranges from 22.1% to 86.5% depending on the exporter; the sheet uses 39.6%, the rate for cooperating exporters not individually named.</p>
+    <p><b>CBAM</b> (Carbon Border Adjustment Mechanism) charges importers of steel, aluminium, cement and some other goods for the CO₂ embedded in them: weight × CO₂ intensity × certificate price (€75.36/t, first published price, Q1 2026) × the phase-in share for the year. Parts like brake pads are not in scope today.</p>
+    <p><b>Stock tied up by lead time</b> = cost so far × yearly holding rate × (lead time × 1.5 ÷ 365). The 1.5 covers pipeline stock plus the extra safety stock a long, uncertain lead time needs. It is a simple planning rule, not an accounting figure.</p>
+    <p><b>Not included:</b> import VAT (recoverable for businesses), currency swings, minimum order quantities, quality and supplier risk. These belong in the conversation with the buyer, not in a single number.</p>
+    <p><b>Data:</b> all prices, freight and CO₂ intensities are invented for demonstration. Duty and anti-dumping rates come from EU sources listed above the method and can change.</p>
+  </div>
+</div></section>
+
+<footer class="band" style="font-size:14px;color:var(--mute);padding-top:0"><div class="wrap">Built by Saijal Sharma, with AI assistance for the code · Prices and freight are illustrative · Nothing you type leaves your browser.</div></footer>
+
+<script>
+{
+const CBAM_PRICE=75.36;
+const PHASE={2026:2.5,2027:5,2028:10,2029:22.5,2030:48.5,2031:61,2032:73.5,2033:86,2034:100};
+const PRESETS={
+  bolts:{label:"Steel bolts",product:"Hex bolts M10×40, steel, box of 1,000 (CN 7318 15)",unit:"per box of 1,000",kg:30,cbam:true,
+    src:"Rates used: EU conventional duty on steel bolts set at 3.7% (illustrative, check TARIC); 0% for Türkiye under the EU–Türkiye customs union; anti-dumping on Chinese iron or steel fasteners under Implementing Regulation (EU) 2022/191 (22.1%–86.5%); bolts of CN 7318 are in CBAM scope since 1 January 2026.",
+    rows:[{n:"Brescia supplier",c:"Italy",p:42,f:0.8,m:"Road",d:0,a:0,co2:0,l:7},
+          {n:"Bursa supplier",c:"Türkiye",p:33,f:2.0,m:"Road",d:0,a:0,co2:2.0,l:14},
+          {n:"Ningbo supplier",c:"China",p:22,f:3.5,m:"Sea",d:3.7,a:39.6,co2:2.5,l:45},
+          {n:"Pune supplier",c:"India",p:27,f:3.0,m:"Sea",d:3.7,a:0,co2:3.0,l:40}]},
+  pads:{label:"Brake pads",product:"Front brake pad set, passenger car (CN 8708 30)",unit:"per set",kg:1.2,cbam:false,
+    src:"Rates used: EU duty on brake parts set at 3% (illustrative; heading 8708 ranges from 0% to 4.5%, check TARIC); 0% for Türkiye under the EU–Türkiye customs union; brake pads are not in CBAM scope today.",
+    rows:[{n:"Torino supplier",c:"Italy",p:22,f:0.3,m:"Road",d:0,a:0,co2:0,l:5},
+          {n:"Bursa supplier",c:"Türkiye",p:17,f:0.9,m:"Road",d:0,a:0,co2:0,l:12},
+          {n:"Ningbo supplier",c:"China",p:11,f:1.6,m:"Sea",d:3,a:0,co2:0,l:45},
+          {n:"Chennai supplier",c:"India",p:13,f:1.4,m:"Sea",d:3,a:0,co2:0,l:40}]},
+  custom:{label:"Your own part",product:"My part",unit:"per unit",kg:1,cbam:false,
+    src:"Your own numbers. Where they come from in practice: price from supplier quotes (RFQ), freight from your forwarder or 3PL, duty and anti-dumping from TARIC for the exact product code, CO₂ intensity from the supplier or EU default values, lead time from the supplier.",
+    rows:[{n:"Supplier A",c:"Italy",p:10,f:0.5,m:"Road",d:0,a:0,co2:0,l:7},
+          {n:"Supplier B",c:"China",p:7,f:1,m:"Sea",d:3,a:0,co2:0,l:40}]}
+};
+const PARTS=[["Price","--c1"],["Freight","--c2"],["Customs duty","--c3"],["Anti-dumping","--c4"],["New tariff","--c6"],["CBAM carbon","--c5"],["Stock tied up","--acc"]];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const eur=v=>"€"+v.toFixed(2);
+let key="bolts",P,rows;
+
+function load(k){key=k;P={...PRESETS[k]};rows=P.rows.map(r=>({...r}));
+  $("pName").value=P.product;$("pUnit").value=P.unit;$("pKg").value=P.kg;$("pCbam").checked=P.cbam;
+  $("presets").innerHTML=Object.entries(PRESETS).map(([id,p])=>`<button data-k="${id}" class="${id===k?"on":""}">${esc(p.label)}</button>`).join("");
+  fillCountries("China");syncCbam();
+  $("sources").textContent=P.src;
+  $("tPct").value=0;$("fPct").value=0;$("fMode").value="Sea";$("cYear").value=2026;$("hPct").value=20;
+  drawSheet();calc();}
+
+function fillCountries(want){const cs=[...new Set(rows.map(r=>r.c).filter(Boolean))];const keep=cs.includes(want)?want:cs[0];
+  $("tCountry").innerHTML=cs.map(c=>`<option${c===keep?" selected":""}>${esc(c)}</option>`).join("")}
+function syncCbam(){$("cYear").closest(".ctl").style.display=P.cbam?"":"none";document.querySelectorAll('#sheet input[data-k=co2]').forEach(x=>x.disabled=!P.cbam)}
+function cost(r,s){const fr=r.f*(s.fMode==="All"||r.m===s.fMode?1+s.fPct/100:1),cv=r.p+fr;
+  const duty=cv*r.d/100,ad=cv*r.a/100,nt=r.c===s.tC?cv*s.tPct/100:0;
+  const cb=P.cbam?P.kg/1000*r.co2*CBAM_PRICE*PHASE[s.yr]/100:0;
+  const pre=cv+duty+ad+nt+cb,st=pre*s.h/100*(r.l*1.5/365);
+  return {parts:[r.p,fr,duty,ad,nt,cb,st],total:pre+st,cv,stockF:s.h/100*(r.l*1.5/365)}}
+
+function state(){return {tC:$("tCountry").value,tPct:+$("tPct").value,fPct:+$("fPct").value,fMode:$("fMode").value,yr:+$("cYear").value,h:+$("hPct").value}}
+
+function calc(){
+  const s=state();$("tPctV").textContent=s.tPct+"%";$("fPctV").textContent="+"+s.fPct+"%";$("cYearV").textContent=s.yr;$("hPctV").textContent=s.h+"%";
+  const res=rows.map(r=>({r,...cost(r,s)})).sort((a,b)=>a.total-b.total);
+  const max=Math.max(...res.map(x=>x.total)),best=res[0],cheapQuote=[...res].sort((a,b)=>a.r.p-b.r.p)[0];
+  $("unitline").textContent=`${P.product}. Landed cost ${P.unit}, delivered to a plant in northern Italy.`;
+  $("bars").innerHTML=res.map((x,i)=>`<div class="bar${i===0?" best":""}"><div class="nm">${esc(x.r.c)}<small>${esc(x.r.n)} · ${esc(x.r.m)} · ${esc(x.r.l)} days</small></div>
+    <div class="track" role="img" aria-label="${esc(x.r.c)} landed cost ${eur(x.total)}">${x.parts.map((v,j)=>`<i style="width:${(v/max*100).toFixed(2)}%;background:var(${PARTS[j][1]})" title="${PARTS[j][0]}: ${eur(v)}"></i>`).join("")}</div>
+    <div class="tot">${eur(x.total)}</div></div>`).join("");
+  $("legend").innerHTML=PARTS.map(([n,c],j)=>res.some(x=>x.parts[j]>0.004)?`<span style="--c:var(${c})">${n}</span>`:"").join("");
+  const shown=PARTS.map((p,j)=>res.some(x=>x.parts[j]>0.004));
+  $("brk").innerHTML=`<thead><tr><th>Supplier</th>${PARTS.map((p,j)=>shown[j]?`<th>${p[0]}</th>`:"").join("")}<th>Landed</th></tr></thead><tbody>`+res.map((x,i)=>`<tr class="${i===0?"best":""}"><td>${esc(x.r.c)}</td>${x.parts.map((v,j)=>shown[j]?`<td>${eur(v)}</td>`:"").join("")}<td>${eur(x.total)}</td></tr>`).join("")+"</tbody>";
+  const gap=res[1].total-best.total;
+  $("verdict").innerHTML=cheapQuote.r===best.r
+    ?`<b>${esc(best.r.c)}</b> has the lowest quote and stays cheapest once everything is counted, by ${eur(gap)} ${esc(P.unit)}.`
+    :`The lowest quote is <b>${esc(cheapQuote.r.c)}</b> at ${eur(cheapQuote.r.p)}, but <b>${esc(best.r.c)}</b> is cheaper landed, by ${eur(cheapQuote.total-best.total)} ${esc(P.unit)}.`;
+  // break-even for the tariff country
+  const tc=res.find(x=>x.r.c===s.tC);let msg="";
+  if(tc){const others=res.filter(x=>x!==tc);const bestOther=others[0];
+    const k=tc.cv*(1+tc.stockF);
+    if(tc===best){const extra=(bestOther.total-tc.total)/k*100;msg=`<b>${esc(s.tC)}</b> stays the cheapest option until a further tariff of about <span class="num">${extra.toFixed(1)}%</span>; then <b>${esc(bestOther.r.c)}</b> takes over.`}
+    else{const s0={...s,tPct:0},base=rows.map(r=>({r,...cost(r,s0)})).sort((a,b)=>a.total-b.total),place=res.indexOf(tc)+1;
+      msg=s.tPct>0&&base[0].r===tc.r?`Without the new tariff, <b>${esc(s.tC)}</b> would be the cheapest. At +${s.tPct}% it drops to place ${place} of ${res.length}.`
+        :`<b>${esc(s.tC)}</b> is ${eur(tc.total-best.total)} above the best option; its duties would need to fall by about <span class="num">${((tc.total-best.total)/k*100).toFixed(1)}%</span> of customs value to close the gap.`}}
+  const lt=res.reduce((a,b)=>b.r.l>a.r.l?b:a);
+  $("insight").innerHTML=msg+` Longest lead time: ${esc(lt.r.c)} at ${esc(lt.r.l)} days, which ties up ${eur(lt.parts[6])} ${esc(P.unit)} in stock.`;
+}
+
+function drawSheet(){
+  $("sheet").innerHTML=rows.map((r,i)=>`<tr><td><input data-i="${i}" data-k="n" value="${esc(r.n)}" aria-label="Supplier name"></td><td class="ct"><input data-i="${i}" data-k="c" value="${esc(r.c)}" aria-label="Country of origin"></td>
+    ${["p","f"].map(k=>`<td><input data-i="${i}" data-k="${k}" inputmode="decimal" value="${r[k]}" aria-label="${k}"></td>`).join("")}
+    <td><select data-i="${i}" data-k="m" aria-label="Transport mode">${["Road","Sea","Rail","Air"].map(m=>`<option${m===r.m?" selected":""}>${m}</option>`).join("")}</select></td>
+    ${["d","a","co2","l"].map(k=>`<td><input data-i="${i}" data-k="${k}" inputmode="decimal" value="${r[k]}" aria-label="${k}"${k==="co2"&&!P.cbam?" disabled":""}></td>`).join("")}<td><button class="del" data-del="${i}" aria-label="Remove ${esc(r.n)}"${rows.length<=2?" disabled":""}>Remove</button></td></tr>`).join("");
+}
+$("sheet").addEventListener("input",e=>{const t=e.target,i=+t.dataset.i,k=t.dataset.k;if(isNaN(i))return;
+  if(k==="c"){rows[i].c=t.value.trim();fillCountries($("tCountry").value)}
+  else if(k==="n"||k==="m"){rows[i][k]=t.value}else{const v=parseFloat(String(t.value).replace(",","."));if(isNaN(v)||v<0){t.setCustomValidity("Enter 0 or more");return}t.setCustomValidity("");rows[i][k]=v}calc()});
+$("sheet").addEventListener("click",e=>{const b=e.target.closest("button[data-del]");if(!b||rows.length<=2)return;rows.splice(+b.dataset.del,1);drawSheet();fillCountries($("tCountry").value);calc()});
+$("addRow").onclick=()=>{rows.push({n:"New supplier",c:"Country",p:rows[0].p,f:rows[0].f,m:"Road",d:0,a:0,co2:0,l:14});drawSheet();fillCountries($("tCountry").value);calc();const ins=$("sheet").querySelectorAll("tr:last-child input");ins[0].focus();ins[0].select()};
+$("pName").oninput=e=>{P.product=e.target.value;calc()};$("pUnit").oninput=e=>{P.unit=e.target.value;calc()};
+$("pKg").oninput=e=>{const v=parseFloat(e.target.value.replace(",","."));if(!(v>=0))return;P.kg=v;calc()};
+$("pCbam").onchange=e=>{P.cbam=e.target.checked;syncCbam();calc()};
+$("presets").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b)load(b.dataset.k)});
+["tCountry","tPct","fPct","fMode","cYear","hPct"].forEach(id=>$(id).addEventListener("input",calc));
+$("reset").onclick=()=>{$("tPct").value=0;$("fPct").value=0;$("fMode").value="Sea";$("cYear").value=2026;$("hPct").value=20;calc()};
+load("bolts");
+}
+</script>
+</body>
+</html>
